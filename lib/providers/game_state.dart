@@ -231,13 +231,7 @@ class GameStateProvider extends ChangeNotifier {
 
     final currentCell = grid[playerY][playerX];
 
-    // Rule 1: Player MUST follow arrow direction inside their current cell!
-    if (currentCell.arrowDirection != direction) {
-      triggerWrongMove(x: playerX, y: playerY, dir: direction);
-      return;
-    }
-
-    // Rule 2: There must not be a wall in that direction
+    // Rule 1: There must not be a wall in that direction
     if (currentCell.walls[direction]!) {
       triggerWrongMove(x: playerX, y: playerY, dir: direction);
       return;
@@ -256,20 +250,60 @@ class GameStateProvider extends ChangeNotifier {
 
     // Perform movement
     if (tx >= 0 && tx < currentLevelConfig!.cols && ty >= 0 && ty < currentLevelConfig!.rows) {
+      final nextCell = grid[ty][tx];
+
+      // Rule 2: Cannot revisit cells (Snake path rule)
+      if (travelTrail.contains(nextCell)) {
+        triggerWrongMove(x: playerX, y: playerY, dir: direction);
+        return;
+      }
+
       playerX = tx;
       playerY = ty;
       movesCount++;
-
-      final nextCell = grid[playerY][playerX];
       travelTrail.add(nextCell);
 
       // Check win condition
       if (nextCell.isFinish) {
         _handleWin();
+      } else {
+        // Check if player is trapped (dead end)
+        if (_isTrapped()) {
+          _handleLose();
+        }
       }
 
       notifyListeners();
     }
+  }
+
+  bool _isTrapped() {
+    final currentCell = grid[playerY][playerX];
+    for (final dir in MazeDirection.values) {
+      if (!currentCell.walls[dir]!) {
+        int tx = playerX;
+        int ty = playerY;
+        switch (dir) {
+          case MazeDirection.up: ty -= 1; break;
+          case MazeDirection.down: ty += 1; break;
+          case MazeDirection.left: tx -= 1; break;
+          case MazeDirection.right: tx += 1; break;
+        }
+        if (tx >= 0 && tx < currentLevelConfig!.cols && ty >= 0 && ty < currentLevelConfig!.rows) {
+          final neighbor = grid[ty][tx];
+          if (!travelTrail.contains(neighbor)) {
+            return false; // Found at least one valid escape route
+          }
+        }
+      }
+    }
+    return true; // No valid moves available, player is trapped
+  }
+
+  void _handleLose() {
+    isGameOver = true;
+    _gameTimer?.cancel();
+    notifyListeners();
   }
 
   // -----------------------------------------------------------------
